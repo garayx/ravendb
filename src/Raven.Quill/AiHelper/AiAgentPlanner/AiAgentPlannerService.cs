@@ -171,6 +171,7 @@ public sealed class AiAgentPlannerService(
             existing.Add(agent.Name);
 
         var applied = app.AiAgentAppliedVersions ?? [];
+        var descriptions = app.AiAgentDescriptions ?? [];
         var agents = new List<AiAgentPlannerAppliedAgent>();
         try
         {
@@ -203,6 +204,7 @@ public sealed class AiAgentPlannerService(
                 }
 
                 applied[config.Name] = entry.Version;
+                descriptions[config.Name] = entry.Scenario?.Description ?? string.Empty;
                 agents.Add(new AiAgentPlannerAppliedAgent(name, AiAgentApplyStatus.Saved, agentId));
             }
         }
@@ -210,6 +212,7 @@ public sealed class AiAgentPlannerService(
         {
             using var session = store.OpenAsyncSession();
             session.Advanced.Patch<App, Dictionary<string, int>?>(AppLookup.DocumentIdFor(slug), saved => saved.AiAgentAppliedVersions, applied);
+            session.Advanced.Patch<App, Dictionary<string, string>?>(AppLookup.DocumentIdFor(slug), saved => saved.AiAgentDescriptions, descriptions);
             await session.SaveChangesAsync();
         }
 
@@ -290,7 +293,12 @@ public sealed class AiAgentPlannerService(
             collections.Add(new AiAgentPlannerCollection(table.CollectionName, documents, initialLoadCompleted));
         }
 
-        return (new PlannerContext { CdcConfig = cdc.Configuration, Collections = collections }, null);
+        var descriptions = app.AiAgentDescriptions ?? [];
+        var existingAgents = new Dictionary<string, string>();
+        foreach (var agent in (await store.AI.ForDatabase(app.Database).GetAgentsAsync(token)).AiAgents ?? [])
+            existingAgents[agent.Name] = descriptions.GetValueOrDefault(agent.Name) ?? string.Empty;
+
+        return (new PlannerContext { CdcConfig = cdc.Configuration, Collections = collections, ExistingAgents = existingAgents }, null);
     }
 
     private async Task<(string? PlanId, Refusal? Refusal)> LoadPlanIdAsync(string slug, CancellationToken token)
@@ -319,6 +327,8 @@ public sealed class AiAgentPlannerService(
         public required CdcSinkConfiguration CdcConfig { get; init; }
 
         public required List<AiAgentPlannerCollection> Collections { get; init; }
+
+        public required Dictionary<string, string> ExistingAgents { get; init; }
     }
 
     private sealed class PlannerStartRequest
