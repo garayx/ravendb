@@ -393,6 +393,39 @@ public class AiAgentPlannerEndpointsTests(ITestOutputHelper output) : QuillTestB
     }
 
     [RavenFact(RavenTestCategory.Quill)]
+    public async Task The_context_of_the_next_proposal_carries_the_agents_of_the_app_with_the_description_each_was_saved_from()
+    {
+        var planner = PlanOf(Entry("Client loans", "You help one client.", version: 9, description: "A client asks about their own loans."));
+        await using var host = await NewPlannerHostAsync(planner);
+        var app = await NewAppAsync(host);
+        await SetPlanIdsAsync(host, app.Slug, PlanId);
+        await ApplyAsync(host, app.Slug);
+        await app.ProvisionAgentAsync(new AiAgentConfiguration { Name = "Old bot", SystemPrompt = "Made by hand.", ConnectionStringName = host.ConnectionStringName });
+
+        await host.Client.PostAsJsonAsync(QuillRoutes.AiAgentPlanner(app.Slug, "/proposal/start"), new { });
+
+        var agents = JsonNode.Parse(SentContextJson(planner.LastBody))!["ExistingAgents"]!.AsObject();
+        Assert.Equal(2, agents.Count);
+        Assert.Equal("A client asks about their own loans.", (string?)agents["Client loans"]);
+        Assert.Equal("", (string?)agents["Old bot"]);
+    }
+
+    [RavenFact(RavenTestCategory.Quill)]
+    public async Task A_deleted_agent_loses_the_description_it_was_saved_with()
+    {
+        await using var host = await NewPlannerHostAsync(PlanOf(Entry("Client loans", "From the plan.", version: 9, description: "A client asks about their own loans.")));
+        var app = await NewAppAsync(host);
+        await SetPlanIdsAsync(host, app.Slug, PlanId);
+
+        var saved = Assert.Single(await ApplyAsync(host, app.Slug));
+        var descriptions = (await AppLookup.LoadAppAsync(host.Config, app.Slug, CancellationToken.None))!.AiAgentDescriptions!;
+        await app.DeleteAgentAsync((string)saved!["agentId"]!);
+
+        Assert.Equal("A client asks about their own loans.", descriptions["Client loans"]);
+        Assert.Empty((await AppLookup.LoadAppAsync(host.Config, app.Slug, CancellationToken.None))!.AiAgentDescriptions!);
+    }
+
+    [RavenFact(RavenTestCategory.Quill)]
     public async Task A_deleted_agent_is_no_longer_one_the_plan_saved()
     {
         await using var host = await NewPlannerHostAsync(PlanOf(Entry("Client loans", "From the plan.", version: 9)));
@@ -658,9 +691,11 @@ public class AiAgentPlannerEndpointsTests(ITestOutputHelper output) : QuillTestB
         }));
 
     private static KeyValuePair<string, object> Entry(
-        string name, string instructions, int version, string? connectionString = null, string? action = null, string? configName = null) =>
+        string name, string instructions, int version, string? connectionString = null, string? action = null, string? configName = null,
+        string? description = null) =>
         new(name, new
         {
+            Scenario = new { Title = name, Description = description, ExampleQuestions = Array.Empty<string>(), Collections = Array.Empty<string>() },
             Config = new
             {
                 Name = configName ?? name,
