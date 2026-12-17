@@ -43,6 +43,7 @@ public static class AiAgentPlannerEndpoints
             .WithDescription(
                 "Adds an agent to the plan under the given name and lets the agent creator build it from the scenario. " +
                 "A name the plan already has, or a scenario with a missing answer, ends the stream with an error frame. " +
+                "400 for a name another agent of the app has. " +
                 "The turn finishes even if the browser leaves. 409 while the agent's turn or a save of the plan runs.")
             .Accepts<AiAgentPlannerAgentStartRequest>("application/json")
             .Produces<IAiAgentPlannerFrame>(StatusCodes.Status200OK, contentType: "application/x-ndjson");
