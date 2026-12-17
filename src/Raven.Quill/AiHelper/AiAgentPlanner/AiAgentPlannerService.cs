@@ -226,6 +226,8 @@ public sealed class AiAgentPlannerService(
 
     public async Task PlanDiscardAsync(string slug, CancellationToken token)
     {
+        Turns.StopAll(slug);
+
         using var session = store.OpenAsyncSession();
         AppLookup.ForgetAiAgentPlan(session, slug);
         await session.SaveChangesAsync(token);
