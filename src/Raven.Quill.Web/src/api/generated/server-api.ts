@@ -1416,13 +1416,12 @@ export interface components {
         AiAgentPlanEntry: {
             scenario?: null | components["schemas"]["ProposedScenario"];
             config?: null | components["schemas"]["AiAgentConfiguration"];
-            errors?: components["schemas"]["AiAgentToolError"][];
+            errors?: {
+                [key: string]: components["schemas"]["AiAgentToolError"];
+            };
             /** Format: int32 */
             version?: number;
-            status?: components["schemas"]["AiAgentPlanEntryStatus"];
         };
-        /** @enum {unknown} */
-        AiAgentPlanEntryStatus: "Registered" | "Removed";
         AiAgentPlanGetResponse: {
             plan: components["schemas"]["AiAgentPlanDocument"];
             proposal: null | components["schemas"]["AiAgentProposal"];
@@ -1496,7 +1495,7 @@ export interface components {
             /** @enum {string} */
             type: "rejectedTool";
             agent: string;
-            tool?: null | string;
+            tool: string;
             error: string;
             query?: null | components["schemas"]["AiAgentToolQuery"];
         };
@@ -5939,7 +5938,6 @@ export type AiAgentPlanChange = components["schemas"]["AiAgentPlanChange"];
 export type AiAgentPlanChangeKind = components["schemas"]["AiAgentPlanChangeKind"];
 export type AiAgentPlanDocument = components["schemas"]["AiAgentPlanDocument"];
 export type AiAgentPlanEntry = components["schemas"]["AiAgentPlanEntry"];
-export type AiAgentPlanEntryStatus = components["schemas"]["AiAgentPlanEntryStatus"];
 export type AiAgentPlanGetResponse = components["schemas"]["AiAgentPlanGetResponse"];
 export type AiAgentPlanIssue = components["schemas"]["AiAgentPlanIssue"];
 export type AiAgentPlannerAgentAskRequest = components["schemas"]["AiAgentPlannerAgentAskRequest"];
