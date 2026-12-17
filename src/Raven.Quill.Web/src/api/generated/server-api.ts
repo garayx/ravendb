@@ -769,7 +769,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Forgets the AI Agent plan of an app, so the planner starts over instead of reopening it. Agents the app already has stay. 204 also when the app has no plan. */
+        /** @description Stops every running turn of the AI Agent planner for the app and forgets its plan, so the planner starts over instead of reopening it. Agents the app already has stay. 204 also when the app has no plan. */
         post: operations["aiAgentPlanner.planDiscard"];
         delete?: never;
         options?: never;

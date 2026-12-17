@@ -83,8 +83,8 @@ public static class AiAgentPlannerEndpoints
         group.MapPost("/plan/discard", PlanDiscardAsync)
             .WithName("aiAgentPlanner.planDiscard")
             .WithDescription(
-                "Forgets the AI Agent plan of an app, so the planner starts over instead of reopening it. " +
-                "Agents the app already has stay. 204 also when the app has no plan.")
+                "Stops every running turn of the AI Agent planner for the app and forgets its plan, so the planner starts over " +
+                "instead of reopening it. Agents the app already has stay. 204 also when the app has no plan.")
             .Produces(StatusCodes.Status204NoContent);
         group.MapPost("/apply", ApplyAsync)
             .WithName("aiAgentPlanner.apply")

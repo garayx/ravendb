@@ -571,6 +571,28 @@ public class AiAgentPlannerEndpointsTests(ITestOutputHelper output) : QuillTestB
         Assert.Equal(HttpStatusCode.BadRequest, ask.StatusCode);
     }
 
+    [RavenFact(RavenTestCategory.Quill)]
+    public async Task Discard_stops_every_running_turn_of_the_app_and_clears_the_plan_id()
+    {
+        var planner = new GatedPlannerHandler(MigrationSamples.Sse(MigrationSamples.Done(PlanId + "/proposal", PlanId)));
+        await using var host = await NewPlannerHostAsync(planner);
+        var app = await NewAppAsync(host);
+        await SetPlanIdsAsync(host, app.Slug, PlanId);
+
+        var proposal = host.Client.PostAsJsonAsync(QuillRoutes.AiAgentPlanner(app.Slug, "/proposal/ask"), new { prompt = "others" });
+        var loans = host.Client.PostAsJsonAsync(QuillRoutes.AiAgentPlanner(app.Slug, "/agent/ask"), new { agent = "Client loans", prompt = "more" });
+        var guide = host.Client.PostAsJsonAsync(QuillRoutes.AiAgentPlanner(app.Slug, "/agent/ask"), new { agent = "Product guide", prompt = "more" });
+        await planner.WaitForArrivalsAsync(3);
+
+        var discard = await host.Client.PostAsJsonAsync(QuillRoutes.AiAgentPlanner(app.Slug, "/plan/discard"), new { });
+
+        Assert.Equal(HttpStatusCode.NoContent, discard.StatusCode);
+        Assert.Equal("The turn was stopped.", (string?)Assert.Single(await ReadFramesAsync(await proposal))["message"]);
+        Assert.Equal("The turn was stopped.", (string?)Assert.Single(await ReadFramesAsync(await loans))["message"]);
+        Assert.Equal("The turn was stopped.", (string?)Assert.Single(await ReadFramesAsync(await guide))["message"]);
+        Assert.Null(await LoadPlanIdAsync(host, app.Slug));
+    }
+
     private Task<QuillHost> NewPlannerHostAsync(HttpMessageHandler planner, AiHelperStatus consent = AiHelperStatus.Success) =>
         NewHostAsync(configureServices: services =>
         {
