@@ -83,16 +83,28 @@ public sealed class AiAgentPlannerService(
         if (string.IsNullOrWhiteSpace(request.Agent))
             return new Refusal("agent is required");
 
-        var (planId, refusal) = await LoadPlanIdAsync(slug, token);
-        if (refusal is not null)
-            return refusal;
+        var app = await AppLookup.LoadAppAsync(store, slug, token);
+        if (app is null)
+            return NoApp(slug);
+        if (app.AiAgentPlanId is null)
+            return NoPlanYet;
+
+        var applied = app.AiAgentAppliedVersions ?? [];
+        if (applied.ContainsKey(request.Agent) == false)
+        {
+            foreach (var agent in (await store.AI.ForDatabase(app.Database).GetAgentsAsync(token)).AiAgents ?? [])
+            {
+                if (string.Equals(agent.Name, request.Agent, StringComparison.OrdinalIgnoreCase))
+                    return new Refusal($"the app already has an agent named '{agent.Name}'");
+            }
+        }
 
         var turn = new TurnParameters
         {
             Path = "/assistant/ai-agent-planner/agent/start",
             Slug = slug,
             Key = MigrationTurns.GetKey(PlannerAgent.Agent, request.Agent),
-            PlannerRequest = JsonSerializer.Serialize(new PlannerAgentStartRequest { PlanId = planId, Name = request.Agent, Scenario = request.Scenario }, ApiJson)
+            PlannerRequest = JsonSerializer.Serialize(new PlannerAgentStartRequest { PlanId = app.AiAgentPlanId, Name = request.Agent, Scenario = request.Scenario }, ApiJson)
         };
 
         return await TurnAsync(turn, browserStream, token);

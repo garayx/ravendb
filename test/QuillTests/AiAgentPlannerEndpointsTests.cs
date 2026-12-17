@@ -152,6 +152,38 @@ public class AiAgentPlannerEndpointsTests(ITestOutputHelper output) : QuillTestB
     }
 
     [RavenFact(RavenTestCategory.Quill)]
+    public async Task Agent_start_with_the_name_of_an_agent_the_app_already_has_is_400_and_does_not_reach_the_planner()
+    {
+        var planner = StubPlannerHandler.Replying(MigrationSamples.Done(PlanId + "/agent/Client loans/1", PlanId));
+        await using var host = await NewPlannerHostAsync(planner);
+        var app = await NewAppAsync(host);
+        await SetPlanIdsAsync(host, app.Slug, PlanId);
+        await app.ProvisionAgentAsync(new AiAgentConfiguration { Name = "Client loans", SystemPrompt = "Made by hand.", ConnectionStringName = host.ConnectionStringName });
+
+        var resp = await host.Client.PostAsJsonAsync(QuillRoutes.AiAgentPlanner(app.Slug, "/agent/start"), new { agent = "client LOANS", scenario = ClientLoans });
+
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        Assert.Contains("the app already has an agent named 'Client loans'", await resp.Content.ReadAsStringAsync());
+        Assert.Null(planner.LastPath);
+    }
+
+    [RavenFact(RavenTestCategory.Quill)]
+    public async Task Agent_start_with_the_name_of_an_agent_this_plan_saved_reaches_the_planner()
+    {
+        var planner = StubPlannerHandler.Replying(MigrationSamples.Done(PlanId + "/agent/Client loans/1", PlanId));
+        await using var host = await NewPlannerHostAsync(planner);
+        var app = await NewAppAsync(host);
+        await SetPlanIdsAsync(host, app.Slug, PlanId);
+        await SetSavedVersionsAsync(host, app.Slug);
+        await app.ProvisionAgentAsync(new AiAgentConfiguration { Name = "Client loans", SystemPrompt = "Saved by this plan.", ConnectionStringName = host.ConnectionStringName });
+
+        var resp = await host.Client.PostAsJsonAsync(QuillRoutes.AiAgentPlanner(app.Slug, "/agent/start"), new { agent = "Client loans", scenario = ClientLoans });
+
+        Assert.Equal(["done"], (await ReadFramesAsync(resp)).Select(f => (string?)f["type"]));
+        Assert.Equal(MigrationSamples.ServerPath(nameof(AiAssistantHandler.AiAgentPlannerAgentStart)), planner.LastPath);
+    }
+
+    [RavenFact(RavenTestCategory.Quill)]
     public async Task An_agent_start_the_api_refuses_reaches_the_browser_as_an_error_frame_with_the_apis_messages()
     {
         const string refusal =
