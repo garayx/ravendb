@@ -212,7 +212,7 @@ public class AiAgentPlannerEndpointsTests(ITestOutputHelper output) : QuillTestB
     public async Task Plan_get_answers_the_apis_plan_in_camel_case()
     {
         const string plan =
-            """{"Plan":{"Id":"ai-agent-planner/22222222-2222-2222-2222-222222222222/plan","Slug":"fineract","Entries":{"Client loans":{"Scenario":{"Title":"Client loans","Description":"A client asks about their own loans.","UsedBy":"Clients signed in to our banking app","ExampleQuestions":["Which loans do I have?"],"Collections":["Loans"],"ActsAs":"Clients","DataReach":"A client sees only their own loans."},"Config":{"Identifier":null,"Name":"Client loans","ConnectionStringName":null,"SystemPrompt":"You help one client.","SampleObject":"{\"reply\":\"\"}","OutputSchema":null,"Queries":[{"Name":"loansOfClient","Description":"The loans of the client.","Query":"from Loans where Client = $clientId limit 10","ParametersSampleObject":"{}","ParametersSchema":null,"Options":null}],"Actions":[],"SubAgents":[],"Parameters":[{"SendToModel":false,"Name":"clientId","Description":"The client.","Policy":0,"Type":0}],"ChatTrimming":{"Tokens":{"SummarizationTaskBeginningPrompt":null,"SummarizationTaskEndPrompt":null,"ResultPrefix":null,"MaxTokensBeforeSummarization":null,"MaxTokensAfterSummarization":null},"History":null},"MaxModelIterationsPerCall":null,"Disabled":false},"Errors":[{"Tool":"loanTransactionsOfClient","Error":"1:96 Expected end of query but got: order","Query":{"Name":"loanTransactionsOfClient","Description":null,"Query":"from LoanTransactions order","ParametersSampleObject":null,"ParametersSchema":null,"Options":null}}],"Version":9,"Status":"Registered"}}},"Proposal":{"Scenarios":[{"Title":"Client loans","Description":null,"UsedBy":"Clients","ExampleQuestions":[],"Collections":["Loans"],"ActsAs":null,"DataReach":"Own loans."}]}}""";
+            """{"Plan":{"Id":"ai-agent-planner/22222222-2222-2222-2222-222222222222/plan","Slug":"fineract","Entries":{"Client loans":{"Scenario":{"Title":"Client loans","Description":"A client asks about their own loans.","UsedBy":"Clients signed in to our banking app","ExampleQuestions":["Which loans do I have?"],"Collections":["Loans"],"ActsAs":"Clients","DataReach":"A client sees only their own loans."},"Config":{"Identifier":null,"Name":"Client loans","ConnectionStringName":null,"SystemPrompt":"You help one client.","SampleObject":"{\"reply\":\"\"}","OutputSchema":null,"Queries":[{"Name":"loansOfClient","Description":"The loans of the client.","Query":"from Loans where Client = $clientId limit 10","ParametersSampleObject":"{}","ParametersSchema":null,"Options":null}],"Actions":[],"SubAgents":[],"Parameters":[{"SendToModel":false,"Name":"clientId","Description":"The client.","Policy":0,"Type":0}],"ChatTrimming":{"Tokens":{"SummarizationTaskBeginningPrompt":null,"SummarizationTaskEndPrompt":null,"ResultPrefix":null,"MaxTokensBeforeSummarization":null,"MaxTokensAfterSummarization":null},"History":null},"MaxModelIterationsPerCall":null,"Disabled":false},"Errors":{"loanTransactionsOfClient":{"Tool":"loanTransactionsOfClient","Error":"1:96 Expected end of query but got: order","Query":{"Name":"loanTransactionsOfClient","Description":null,"Query":"from LoanTransactions order","ParametersSampleObject":null,"ParametersSchema":null,"Options":null}}},"ConversationId":"ai-agent-planner/22222222-2222-2222-2222-222222222222/agent/Client loans/7","Version":9}}},"Proposal":{"Scenarios":[{"Title":"Client loans","Description":null,"UsedBy":"Clients","ExampleQuestions":[],"Collections":["Loans"],"ActsAs":null,"DataReach":"Own loans."}]}}""";
         var planner = new StubPlannerHandler(HttpStatusCode.OK, plan);
         await using var host = await NewPlannerHostAsync(planner);
         var app = await NewAppAsync(host);
@@ -224,12 +224,12 @@ public class AiAgentPlannerEndpointsTests(ITestOutputHelper output) : QuillTestB
         var answer = JsonNode.Parse(await resp.Content.ReadAsStringAsync())!;
         Assert.Equal(PlanId + "/plan", (string?)answer["plan"]!["id"]);
         var entry = answer["plan"]!["entries"]!["Client loans"]!;
-        Assert.Equal("Registered", (string?)entry["status"]);
+        Assert.Null(entry["status"]);
         Assert.Equal(9, (int)entry["version"]!);
         Assert.Equal("Clients", (string?)entry["scenario"]!["actsAs"]);
         Assert.Equal("from Loans where Client = $clientId limit 10", (string?)entry["config"]!["queries"]![0]!["query"]);
         Assert.False((bool)entry["config"]!["parameters"]![0]!["sendToModel"]!);
-        Assert.Equal("loanTransactionsOfClient", (string?)entry["errors"]![0]!["tool"]);
+        Assert.Equal("from LoanTransactions order", (string?)entry["errors"]!["loanTransactionsOfClient"]!["query"]!["query"]);
         Assert.Equal("Client loans", (string?)answer["proposal"]!["scenarios"]![0]!["title"]);
 
         Assert.Equal(MigrationSamples.ServerPath(nameof(AiAssistantHandler.AiAgentPlannerPlanGet)), planner.LastPath);
@@ -310,8 +310,7 @@ public class AiAgentPlannerEndpointsTests(ITestOutputHelper output) : QuillTestB
     {
         await using var host = await NewPlannerHostAsync(PlanOf(
             Entry("Client loans", "You help one client.", version: 9, action: "notify"),
-            Entry("Not built", "", version: 1),
-            Entry("Old guide", "You guide.", version: 2, status: "Removed")));
+            Entry("Not built", "", version: 1)));
         var app = await NewAppAsync(host);
         await SetPlanIdsAsync(host, app.Slug, PlanId);
 
@@ -627,7 +626,7 @@ public class AiAgentPlannerEndpointsTests(ITestOutputHelper output) : QuillTestB
         }));
 
     private static KeyValuePair<string, object> Entry(
-        string name, string instructions, int version, string status = "Registered", string? connectionString = null, string? action = null, string? configName = null) =>
+        string name, string instructions, int version, string? connectionString = null, string? action = null, string? configName = null) =>
         new(name, new
         {
             Config = new
@@ -637,9 +636,8 @@ public class AiAgentPlannerEndpointsTests(ITestOutputHelper output) : QuillTestB
                 ConnectionStringName = connectionString,
                 Actions = action is null ? [] : new object[] { new { Name = action, Description = "Tells the team.", ParametersSampleObject = "{}" } }
             },
-            Errors = Array.Empty<object>(),
-            Version = version,
-            Status = status
+            Errors = new Dictionary<string, object>(),
+            Version = version
         });
 
     private static CdcSinkConfiguration CdcWithDefaultSchemaAndDisabledTable()

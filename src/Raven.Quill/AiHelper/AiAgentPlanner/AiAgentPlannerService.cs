@@ -166,9 +166,6 @@ public sealed class AiAgentPlannerService(
             {
                 token.ThrowIfCancellationRequested();
 
-                if (entry.Status == AiAgentPlanEntryStatus.Removed)
-                    continue;
-
                 var config = entry.Config;
                 if (string.IsNullOrWhiteSpace(config?.SystemPrompt))
                 {
